@@ -7,14 +7,14 @@ sleep_data_cleaned <- read_csv(
   show_col_types = FALSE
 )
 
-# Convert blue light filter into a categorical variable
 sleep_data_cleaned$blue_light_filter_on <- factor(
   sleep_data_cleaned$blue_light_filter_on,
-  levels = c("Filter Off", "Filter On")
+  levels = c(FALSE, TRUE),
+  labels = c("Filter Off", "Filter On")
 )
 #change blue light filter to be numerical
 sleep_data_cleaned$blue_light_filter_on <- ifelse(
-  sleep_data_cleaned$blue_light_filter_on == "Filter On",
+  sleep_data_cleaned$blue_light_filter_on == "TRUE",
   1, 0
 )
 # Set random seed for reproducibility
@@ -44,7 +44,7 @@ saveRDS(
 
 # in other models use this code to access
 # Load shared datasets
-#shared_data <- readRDS("shared_datasets.rds")
+# shared_data <- readRDS("shared_datasets.rds")
 
 #train_data <- shared_data$train_data
 #validation_data <- shared_data$validation_data

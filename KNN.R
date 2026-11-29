@@ -2,8 +2,10 @@ library(tidyverse)
 library(ggplot2)
 library(tidymodels)
 library(kknn)
+
 # Load shared datasets
 shared_data <- readRDS("shared_datasets.rds")
+colSums(is.na(shared_data$train_data))
 
 train_data <- shared_data$train_data
 validation_data <- shared_data$validation_data
@@ -24,10 +26,10 @@ rec <- recipe(
     blue_light_filter_on,
   data = train
 ) |>
-  step_dummy(all_nominal_predictors()) |>
   step_normalize(all_numeric_predictors())
+summary(rec)
 # choosing best k
-val_rmse <- function(k) {
+val_rmse <- function(k, rec, outcome) {
   
   model <- nearest_neighbor(
     mode = "regression",
@@ -43,16 +45,19 @@ val_rmse <- function(k) {
   
   preds <- augment(fitted, new_data = val)
   
-  rmse(
-    preds,
-    truth = sleep_efficiency_pct,
-    estimate = .pred
-  )$.estimate
+  rmse_vec(
+    truth = preds[[outcome]],
+    estimate = preds$.pred
+  )
 }
 
 ks <- c(1,2,3,5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90)
 
-errors <- sapply(ks, val_rmse)
+errors <- sapply(
+  ks, val_rmse,
+  rec = rec,
+  outcome = "sleep_efficiency_pct"
+)
 
 best_k <- ks[which.min(errors)]
 sleep_best_k <- best_k
@@ -146,35 +151,15 @@ rec <- recipe(
     blue_light_filter_on,
   data = train
 ) |>
-  step_dummy(all_nominal_predictors()) |>
   step_normalize(all_numeric_predictors())
-# choosing best k
-val_rmse <- function(k) {
-  
-  model <- nearest_neighbor(
-    mode = "regression",
-    neighbors = k,
-    weight_func = "rectangular"
-  ) |>
-    set_engine("kknn")
-  
-  fitted <- workflow() |>
-    add_recipe(rec) |>
-    add_model(model) |>
-    fit(data = train)
-  
-  preds <- augment(fitted, new_data = val)
-  
-  rmse(
-    preds,
-    truth = next_day_fatigue_score,
-    estimate = .pred
-  )$.estimate
-}
 
 ks <- c(1,2,3,5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90)
 
-errors <- sapply(ks, val_rmse)
+errors <- sapply(
+  ks, val_rmse,
+  rec = rec,
+  outcome = "next_day_fatigue_score"
+)
 
 best_k <- ks[which.min(errors)]
 fatigue_best_k <- best_k
