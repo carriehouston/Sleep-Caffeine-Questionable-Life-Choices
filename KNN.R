@@ -26,6 +26,7 @@ rec <- recipe(
     blue_light_filter_on,
   data = train
 ) |>
+  step_dummy(all_nominal_predictors()) |>
   step_normalize(all_numeric_predictors())
 summary(rec)
 # choosing best k
@@ -151,6 +152,7 @@ rec <- recipe(
     blue_light_filter_on,
   data = train
 ) |>
+  step_dummy(all_nominal_predictors()) |>
   step_normalize(all_numeric_predictors())
 
 ks <- c(1,2,3,5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90)
