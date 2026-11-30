@@ -15,7 +15,62 @@ test_data <- shared_data$test_data
 train <- train_data
 val <- validation_data
 test <- test_data
-str(train$blue_light_filter_on)
+# Predictor variables
+predictors <- c(
+  "screen_time_before_bed_min",
+  "caffeine_intake_mg",
+  "physical_activity_min",
+  "ambient_noise_db",
+  "blue_light_filter_on"
+)
+
+# Permutation variable importance function
+permutation_importance <- function(model, data, outcome) {
+  
+  set.seed(2026)
+  
+  # Calculate original RMSE
+  original_preds <- predict(model, new_data = data)$.pred
+  
+  original_rmse <- rmse_vec(
+    truth = data[[outcome]],
+    estimate = original_preds
+  )
+  
+  # Calculate importance for each predictor
+  importance <- sapply(predictors, function(variable) {
+    
+    results <- replicate(30, {
+      
+      shuffled_data <- data
+      
+      # Shuffle one predictor
+      shuffled_data[[variable]] <- sample(data[[variable]])
+      
+      # Predict with shuffled data
+      shuffled_preds <- predict(
+        model,
+        new_data = shuffled_data
+      )$.pred
+      
+      # Calculate new RMSE
+      shuffled_rmse <- rmse_vec(
+        truth = data[[outcome]],
+        estimate = shuffled_preds
+      )
+      
+      shuffled_rmse - original_rmse
+    })
+    
+    mean(results)
+  })
+  
+  data.frame(
+    Variable = predictors,
+    Importance = as.numeric(importance)
+  ) |>
+    arrange(desc(Importance))
+}
 # create recipe
 rec <- recipe(
   sleep_efficiency_pct ~
@@ -28,7 +83,6 @@ rec <- recipe(
 ) |>
   step_dummy(all_nominal_predictors()) |>
   step_normalize(all_numeric_predictors())
-summary(rec)
 # choosing best k
 val_rmse <- function(k, rec, outcome) {
   
@@ -91,6 +145,7 @@ ggsave(
   dpi = 300
 )
 
+
 # Fit final model and test
 final_model <- nearest_neighbor(
   mode = "regression",
@@ -141,6 +196,39 @@ ggsave(
   width = 8,
   height = 6,
   dpi = 300
+)
+# Sleep efficiency variable importance
+sleep_importance <- permutation_importance(
+  model = final_fit,
+  data = test,
+  outcome = "sleep_efficiency_pct"
+)
+
+print(sleep_importance)
+
+ggplot(sleep_importance,
+       aes(x = reorder(Variable, Importance),
+           y = Importance)) +
+  geom_col(fill = "blue") +
+  coord_flip() +
+  labs(
+    title = "KNN Variable Importance: Sleep Efficiency",
+    x = "Predictor",
+    y = "Increase in RMSE"
+  ) +
+  theme_bw()
+
+ggsave(
+  "KNN_Regression/sleep_efficiency_importance.png",
+  width = 8,
+  height = 6,
+  dpi = 300,
+  bg = "white"
+)
+
+write_csv(
+  sleep_importance,
+  "KNN_Regression/sleep_efficiency_importance.csv"
 )
 # create recipe
 rec <- recipe(
@@ -242,6 +330,41 @@ ggsave(
   height = 6,
   dpi = 300
 )
+
+# Next-day fatigue variable importance
+fatigue_importance <- permutation_importance(
+  model = final_fit,
+  data = test,
+  outcome = "next_day_fatigue_score"
+)
+
+print(fatigue_importance)
+
+ggplot(fatigue_importance,
+       aes(x = reorder(Variable, Importance),
+           y = Importance)) +
+  geom_col(fill = "purple") +
+  coord_flip() +
+  labs(
+    title = "KNN Variable Importance: Next-Day Fatigue",
+    x = "Predictor",
+    y = "Increase in RMSE"
+  ) +
+  theme_bw()
+
+ggsave(
+  "KNN_Regression/next_day_fatigue_importance.png",
+  width = 8,
+  height = 6,
+  dpi = 300,
+  bg = "white"
+)
+
+write_csv(
+  fatigue_importance,
+  "KNN_Regression/next_day_fatigue_importance.csv"
+)
+
 # Combine KNN regression results
 knn_results <- data.frame(
   Outcome = c("Sleep Efficiency", "Next-Day Fatigue"),

@@ -1,0 +1,6 @@
+Variable,Importance
+screen_time_before_bed_min,0.4315816857499412
+caffeine_intake_mg,0.24991206631701784
+ambient_noise_db,0.11952156313245581
+blue_light_filter_on,0.07776141835537462
+physical_activity_min,-0.003596600671356853
