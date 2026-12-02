@@ -37,3 +37,37 @@ for (var in variables) {
     dpi = 300
   )
 }
+
+# Blue light filter distribution
+blue_light_plot <- ggplot(
+  sleep_data,
+  aes(x = factor(blue_light_filter_on))
+) +
+  geom_bar(
+    fill = "steelblue",
+    color = "white"
+  ) +
+  scale_x_discrete(
+    labels = c(
+      "FALSE" = "Filter Off",
+      "TRUE" = "Filter On"
+    )
+  ) +
+  labs(
+    title = "Distribution of Blue Light Filter Usage",
+    x = "Blue Light Filter",
+    y = "Frequency"
+  ) +
+  theme_minimal()
+
+# Display plot
+print(blue_light_plot)
+
+# Save plot as PNG
+ggsave(
+  filename = "blue_light_filter_distribution.png",
+  plot = blue_light_plot,
+  width = 8,
+  height = 6,
+  dpi = 300
+)

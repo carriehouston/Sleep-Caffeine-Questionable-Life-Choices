@@ -1,287 +1,385 @@
+# Linear Regression Analysis of
+# sleep efficiency and next day fatigue
 
+library(tidymodels)
 library(tidyverse)
-sleep_data <- read.csv("sleep_debt_screen_time.csv")
 
-# Function to replace outliers with the median
-replace_outliers <- function(x) {
+shared_data <- readRDS("shared_datasets.rds")
+
+train_data <- shared_data$train_data
+validation_data <- shared_data$validation_data
+test_data <- shared_data$test_data
+
+
+# Calculate RMSE using the shared testing dataset
+
+calculate_rmse <- function(model, outcome) {
   
-  Q1 <- quantile(x, 0.25, na.rm = TRUE)
-  Q3 <- quantile(x, 0.75, na.rm = TRUE)
+  predictions <- predict(model, newdata = test_data)
   
-  IQR_value <- Q3 - Q1
-  
-  lower_bound <- Q1 - (1.5 * IQR_value)
-  upper_bound <- Q3 + (1.5 * IQR_value)
-  
-  median_value <- median(x, na.rm = TRUE)
-  
-  x <- replace(
-    x,
-    !is.na(x) & (x < lower_bound | x > upper_bound),
-    median_value
+  rmse_vec(
+    truth = test_data[[outcome]],
+    estimate = predictions,
+    na_rm = FALSE
   )
-  
-  return(x)
 }
 
-sleep_data_cleaned <- sleep_data %>%
-  mutate(
-    caffeine_intake_mg = replace_outliers(caffeine_intake_mg),
-    physical_activity_min = replace_outliers(physical_activity_min),
-    screen_time_before_bed_min = replace_outliers(screen_time_before_bed_min),
-    ambient_noise_db = replace_outliers(ambient_noise_db),
-    sleep_efficiency_pct = replace_outliers(sleep_efficiency_pct),
-    next_day_fatigue_score = replace_outliers(next_day_fatigue_score)
-  )
 
-check_cleaning <- function(original, cleaned) {
+# Calculate RMSE for a mean baseline model
+
+calculate_baseline_rmse <- function(outcome) {
   
-  Q1 <- quantile(original, 0.25, na.rm = TRUE)
-  Q3 <- quantile(original, 0.75, na.rm = TRUE)
+  training_mean <- mean(train_data[[outcome]])
   
-  IQR_value <- Q3 - Q1
-  
-  lower_bound <- Q1 - (1.5 * IQR_value)
-  upper_bound <- Q3 + (1.5 * IQR_value)
-  
-  return(sum(
-    cleaned < lower_bound | cleaned > upper_bound,
-    na.rm = TRUE
-  ))
+  rmse_vec(
+    truth = test_data[[outcome]],
+    estimate = rep(training_mean, nrow(test_data)),
+    na_rm = FALSE
+  )
 }
 
-# Caffeine
-check_cleaning(sleep_data$caffeine_intake_mg,
-               sleep_data_cleaned$caffeine_intake_mg)
 
-# Physical activity
-check_cleaning(sleep_data$physical_activity_min,
-               sleep_data_cleaned$physical_activity_min)
+# Create an R-squared comparison table
 
-# Screen time
-check_cleaning(sleep_data$screen_time_before_bed_min,
-               sleep_data_cleaned$screen_time_before_bed_min)
-
-# Ambient noise
-check_cleaning(sleep_data$ambient_noise_db,
-               sleep_data_cleaned$ambient_noise_db)
-
-# Sleep efficiency
-check_cleaning(sleep_data$sleep_efficiency_pct,
-               sleep_data_cleaned$sleep_efficiency_pct)
-
-# Fatigue score
-check_cleaning(sleep_data$next_day_fatigue_score,
-               sleep_data_cleaned$next_day_fatigue_score)
+create_comparison <- function(models) {
+  
+  data.frame(
+    Model = c(names(models), "Mean Baseline"),
+    
+    Training_R_Squared = c(
+      sapply(models, function(model) {
+        summary(model)$r.squared
+      }),
+      0
+    )
+  )
+}
 
 
-# Convert blue light filter variable into categories
-sleep_data_cleaned$blue_light_filter_on <- factor(
-  sleep_data_cleaned$blue_light_filter_on,
-  levels = c(FALSE, TRUE),
-  labels = c("Filter Off", "Filter On")
+# Create an R-squared bar plot for individual predictors
+
+create_r_squared_plot <- function(comparison, plot_title) {
+  
+  comparison %>%
+    filter(
+      !Model %in% c(
+        "Multiple Linear Regression",
+        "Mean Baseline"
+      )
+    ) %>%
+    ggplot(
+      aes(
+        x = reorder(Model, Training_R_Squared),
+        y = Training_R_Squared
+      )
+    ) +
+    geom_col(fill = "steelblue") +
+    coord_flip() +
+    labs(
+      title = plot_title,
+      x = "Predictor",
+      y = "Training R-Squared"
+    ) +
+    theme_minimal()
+}
+
+
+# Create an actual vs. predicted values plot
+
+create_prediction_plot <- function(
+    model,
+    outcome,
+    plot_title,
+    x_label,
+    y_label
+) {
+  
+  predictions <- data.frame(
+    Actual = test_data[[outcome]],
+    Predicted = predict(model, newdata = test_data)
+  )
+  
+  ggplot(
+    predictions,
+    aes(x = Actual, y = Predicted)
+  ) +
+    geom_point(
+      color = "steelblue",
+      alpha = 0.5
+    ) +
+    geom_abline(
+      intercept = 0,
+      slope = 1,
+      color = "red",
+      linetype = "dashed"
+    ) +
+    coord_equal() +
+    labs(
+      title = plot_title,
+      subtitle = "Actual vs. Predicted Values on Testing Data",
+      x = x_label,
+      y = y_label
+    ) +
+    theme_minimal()
+}
+
+
+# Print a formatted R-squared comparison table
+
+print_comparison <- function(comparison, table_title) {
+  
+  cat("\n", table_title, "\n", sep = "")
+  
+  print(
+    comparison %>%
+      mutate(
+        Training_R_Squared = round(Training_R_Squared, 5)
+      ),
+    row.names = FALSE
+  )
+}
+
+
+# Simple linear regression models
+
+# Sleep Efficiency
+caffeineEfficiencyModel <- lm(
+  sleep_efficiency_pct ~ caffeine_intake_mg,
+  data = train_data
 )
-
-caffiene <- sleep_data_cleaned$caffeine_intake_mg
-ambient_noise <- sleep_data_cleaned$ambient_noise_db
-blue_light <- sleep_data_cleaned$blue_light_filter_on
-screen_time <- sleep_data_cleaned$screen_time_before_bed_min
-physical_activity <- sleep_data_cleaned$physical_activity_min
-
-next_day_fatigue <- sleep_data_cleaned$next_day_fatigue_score
-sleep_efficiency <- sleep_data_cleaned$sleep_efficiency_pct
-
-new_df <- data.frame(
-  BlueLight = blue_light,
-  ScreenTime = screen_time,
-  Ambient_Noise = ambient_noise,
-  Physical_Activity = physical_activity,
-  Caffiene = caffiene,
-  Next_Day_Fatigue = next_day_fatigue,
-  Sleep_Efficiency = sleep_efficiency
-)
-
-
-caffieneEfficiencyModel <- lm(
-  Sleep_Efficiency ~ Caffiene,
-  data = new_df
-)
-
-caffieneFatigueModel <- lm(
-  Next_Day_Fatigue ~ Caffiene,
-  data = new_df
-)
-
-summary(caffieneEfficiencyModel)
-summary(caffieneFatigueModel)
 
 ambientEfficiencyModel <- lm(
-  Sleep_Efficiency ~ Ambient_Noise,
-  data = new_df
+  sleep_efficiency_pct ~ ambient_noise_db,
+  data = train_data
+)
+
+physicalEfficiencyModel <- lm(
+  sleep_efficiency_pct ~ physical_activity_min,
+  data = train_data
+)
+
+screenEfficiencyModel <- lm(
+  sleep_efficiency_pct ~ screen_time_before_bed_min,
+  data = train_data
+)
+
+blueLightEfficiencyModel <- lm(
+  sleep_efficiency_pct ~ blue_light_filter_on,
+  data = train_data
+)
+
+
+# Next day fatigue
+
+caffeineFatigueModel <- lm(
+  next_day_fatigue_score ~ caffeine_intake_mg,
+  data = train_data
 )
 
 ambientFatigueModel <- lm(
-  Next_Day_Fatigue ~ Ambient_Noise,
-  data = new_df
-)
-
-summary(ambientEfficiencyModel)
-summary(ambientFatigueModel)
-
-
-physicalEfficiencyModel <- lm(
-  Sleep_Efficiency ~ Physical_Activity,
-  data = new_df
+  next_day_fatigue_score ~ ambient_noise_db,
+  data = train_data
 )
 
 physicalFatigueModel <- lm(
-  Next_Day_Fatigue ~ Physical_Activity,
-  data = new_df
-)
-
-summary(physicalEfficiencyModel)
-summary(physicalFatigueModel)
-
-
-screenEfficiencyModel <- lm(
-  Sleep_Efficiency ~ ScreenTime,
-  data = new_df
+  next_day_fatigue_score ~ physical_activity_min,
+  data = train_data
 )
 
 screenFatigueModel <- lm(
-  Next_Day_Fatigue ~ ScreenTime,
-  data = new_df
-)
-
-summary(screenEfficiencyModel)
-summary(screenFatigueModel)
-
-
-blueLightEfficiencyModel <- lm(
-  Sleep_Efficiency ~ BlueLight,
-  data = new_df
+  next_day_fatigue_score ~ screen_time_before_bed_min,
+  data = train_data
 )
 
 blueLightFatigueModel <- lm(
-  Next_Day_Fatigue ~ BlueLight,
-  data = new_df
+  next_day_fatigue_score ~ blue_light_filter_on,
+  data = train_data
 )
 
-summary(blueLightEfficiencyModel)
-summary(blueLightFatigueModel)
+
+# Multiple linear regression models
+
+# Sleep efficiency using all five predictors
+
+multipleEfficiencyModel <- lm(
+  sleep_efficiency_pct ~
+    caffeine_intake_mg +
+    ambient_noise_db +
+    physical_activity_min +
+    screen_time_before_bed_min +
+    blue_light_filter_on,
+  data = train_data
+)
 
 
-efficiency_comparison <- data.frame(
-  Variable = c(
-    "Caffeine",
-    "Ambient Noise",
-    "Physical Activity",
-    "Screen Time",
-    "Blue Light Filter"
+# Next-day fatigue using all five predictors
+
+multipleFatigueModel <- lm(
+  next_day_fatigue_score ~
+    caffeine_intake_mg +
+    ambient_noise_db +
+    physical_activity_min +
+    screen_time_before_bed_min +
+    blue_light_filter_on,
+  data = train_data
+)
+
+
+# Mean baseline models
+
+# Calculate testing RMSE using the training outcome means
+
+efficiency_baseline_rmse <- calculate_baseline_rmse(
+  "sleep_efficiency_pct"
+)
+
+fatigue_baseline_rmse <- calculate_baseline_rmse(
+  "next_day_fatigue_score"
+)
+
+
+# R-squared evaluation on training data
+
+efficiency_models <- list(
+  "Caffeine" = caffeineEfficiencyModel,
+  "Ambient Noise" = ambientEfficiencyModel,
+  "Physical Activity" = physicalEfficiencyModel,
+  "Screen Time" = screenEfficiencyModel,
+  "Blue Light Filter" = blueLightEfficiencyModel,
+  "Multiple Linear Regression" = multipleEfficiencyModel
+)
+
+fatigue_models <- list(
+  "Caffeine" = caffeineFatigueModel,
+  "Ambient Noise" = ambientFatigueModel,
+  "Physical Activity" = physicalFatigueModel,
+  "Screen Time" = screenFatigueModel,
+  "Blue Light Filter" = blueLightFatigueModel,
+  "Multiple Linear Regression" = multipleFatigueModel
+)
+
+
+# Generate R-squared comparison tables
+
+efficiency_comparison <- create_comparison(
+  efficiency_models
+)
+
+fatigue_comparison <- create_comparison(
+  fatigue_models
+)
+
+
+# RMSE on testing data
+
+efficiency_multiple_rmse <- calculate_rmse(
+  multipleEfficiencyModel,
+  "sleep_efficiency_pct"
+)
+
+fatigue_multiple_rmse <- calculate_rmse(
+  multipleFatigueModel,
+  "next_day_fatigue_score"
+)
+
+
+# Compare multiple linear regression against mean baselines
+
+linear_regression_results <- data.frame(
+  
+  Model = c(
+    "Mean Baseline",
+    "Multiple Linear Regression"
   ),
   
-  R_Squared = c(
-    summary(caffieneEfficiencyModel)$r.squared,
-    summary(ambientEfficiencyModel)$r.squared,
-    summary(physicalEfficiencyModel)$r.squared,
-    summary(screenEfficiencyModel)$r.squared,
-    summary(blueLightEfficiencyModel)$r.squared
+  Sleep_Efficiency_RMSE = c(
+    efficiency_baseline_rmse,
+    efficiency_multiple_rmse
+  ),
+  
+  Next_Day_Fatigue_RMSE = c(
+    fatigue_baseline_rmse,
+    fatigue_multiple_rmse
   )
 )
 
-efficiency_comparison <- efficiency_comparison %>%
-  arrange(desc(R_Squared))
 
-print(efficiency_comparison)
+# Plots
 
-
-fatigue_comparison <- data.frame(
-  Variable = c(
-    "Caffeine",
-    "Ambient Noise",
-    "Physical Activity",
-    "Screen Time",
-    "Blue Light Filter"
-  ),
-  
-  R_Squared = c(
-    summary(caffieneFatigueModel)$r.squared,
-    summary(ambientFatigueModel)$r.squared,
-    summary(physicalFatigueModel)$r.squared,
-    summary(screenFatigueModel)$r.squared,
-    summary(blueLightFatigueModel)$r.squared
-  )
+# Individual predictors
+efficiency_r_squared_plot <- create_r_squared_plot(
+  efficiency_comparison,
+  "Individual Predictors of Sleep Efficiency"
 )
 
-fatigue_comparison <- fatigue_comparison %>%
-  arrange(desc(R_Squared))
-
-print(fatigue_comparison)
-
-# Blue light filter and sleep efficiency
-ggplot(new_df, aes(x = BlueLight, y = Sleep_Efficiency)) +
-  geom_boxplot(fill = "steelblue", alpha = 0.6) +
-  labs(
-    title = "Blue Light Filter vs. Sleep Efficiency",
-    x = "Blue Light Filter",
-    y = "Sleep Efficiency"
-  ) +
-  theme_minimal()
-
-# Blue light filter and next day fatigue
-ggplot(new_df, aes(x = BlueLight, y = Next_Day_Fatigue)) +
-  geom_boxplot(fill = "steelblue", alpha = 0.6) +
-  labs(
-    title = "Blue Light Filter vs. Next-Day Fatigue",
-    x = "Blue Light Filter",
-    y = "Next-Day Fatigue Score"
-  ) +
-  theme_minimal()
+fatigue_r_squared_plot <- create_r_squared_plot(
+  fatigue_comparison,
+  "Individual Predictors of Next-Day Fatigue"
+)
 
 
-# Sleep Efficiency
-ggplot(efficiency_comparison,
-       aes(x = reorder(Variable, R_Squared),
-           y = R_Squared)) +
-  geom_col(fill = "steelblue") +
-  coord_flip() +
-  labs(
-    title = "Explanatory Power of Sleep Efficiency Predictors",
-    x = "Variable",
-    y = "R-Squared"
-  ) +
-  theme_minimal()
+# Multiple linear regression predictors plots
 
-# Next_day_fatigue
-ggplot(fatigue_comparison,
-       aes(x = reorder(Variable, R_Squared),
-           y = R_Squared)) +
-  geom_col(fill = "steelblue") +
-  coord_flip() +
-  labs(
-    title = "Explanatory Power of Next-Day Fatigue Predictors",
-    x = "Variable",
-    y = "R-Squared"
-  ) +
-  theme_minimal()
+efficiency_prediction_plot <- create_prediction_plot(
+  model = multipleEfficiencyModel,
+  outcome = "sleep_efficiency_pct",
+  plot_title = "Multiple Linear Regression: Sleep Efficiency",
+  x_label = "Actual Sleep Efficiency (%)",
+  y_label = "Predicted Sleep Efficiency (%)"
+)
 
-# R-Squared Comparison for next_day_fatigue and sleep_efficiency
+fatigue_prediction_plot <- create_prediction_plot(
+  model = multipleFatigueModel,
+  outcome = "next_day_fatigue_score",
+  plot_title = "Multiple Linear Regression: Next-Day Fatigue",
+  x_label = "Actual Next-Day Fatigue Score",
+  y_label = "Predicted Next-Day Fatigue Score"
+)
 
-efficiency_comparison <- efficiency_comparison %>%
-  mutate(
-    R_Squared = round(R_Squared, 5),
-    Percent_Explained = round(R_Squared * 100, 2)
-  ) %>%
-  arrange(desc(R_Squared))
 
-print(efficiency_comparison, row.names = FALSE)
+# Display all plots
 
-fatigue_comparison <- fatigue_comparison %>%
-  mutate(
-    R_Squared = round(R_Squared, 5),
-    Percent_Explained = round(R_Squared * 100, 2)
-  ) %>%
-  arrange(desc(R_Squared))
+print(efficiency_r_squared_plot)
+print(fatigue_r_squared_plot)
+print(efficiency_prediction_plot)
+print(fatigue_prediction_plot)
 
-print(fatigue_comparison, row.names = FALSE)
+
+# Multiple Linear Regression Summaries
+
+cat("\nMultiple Linear Regression: Sleep Efficiency\n")
+
+print(summary(multipleEfficiencyModel))
+
+
+cat("\nMultiple Linear Regression: Next-Day Fatigue\n")
+
+print(summary(multipleFatigueModel))
+
+
+
+# R-Squared Comparison Tables
+
+print_comparison(
+  efficiency_comparison,
+  "Sleep Efficiency Model Comparison"
+)
+
+print_comparison(
+  fatigue_comparison,
+  "Next-Day Fatigue Model Comparison"
+)
+
+
+# Baseline vs. Multiple Linear Regression RMSE
+
+cat("\nTesting RMSE: Mean Baseline vs. Multiple Linear Regression\n")
+
+print(
+  linear_regression_results %>%
+    mutate(
+      across(where(is.numeric), ~ round(.x, 5))
+    ),
+  row.names = FALSE
+)
 

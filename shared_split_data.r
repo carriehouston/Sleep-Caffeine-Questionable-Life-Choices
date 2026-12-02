@@ -12,6 +12,11 @@ sleep_data_cleaned$blue_light_filter_on <- factor(
   levels = c(FALSE, TRUE),
   labels = c("Filter Off", "Filter On")
 )
+#change blue light filter to be numerical
+sleep_data_cleaned$blue_light_filter_on <- ifelse(
+  sleep_data_cleaned$blue_light_filter_on == "TRUE",
+  1, 0
+)
 # Set random seed for reproducibility
 set.seed(2026)
 
