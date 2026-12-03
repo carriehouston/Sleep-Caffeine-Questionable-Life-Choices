@@ -214,7 +214,7 @@ ggplot(sleep_importance,
   labs(
     title = "KNN Variable Importance: Sleep Efficiency",
     x = "Predictor",
-    y = "Increase in RMSE"
+    y = "Importance"
   ) +
   theme_bw()
 
@@ -348,7 +348,7 @@ ggplot(fatigue_importance,
   labs(
     title = "KNN Variable Importance: Next-Day Fatigue",
     x = "Predictor",
-    y = "Increase in RMSE"
+    y = "Importance"
   ) +
   theme_bw()
 

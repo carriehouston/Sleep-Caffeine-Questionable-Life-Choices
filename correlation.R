@@ -6,60 +6,63 @@ sleep_data_cleaned <- read_csv(
   "cleaned_sleep_data.csv",
   show_col_types = FALSE
 )
+sleep_data_cleaned <- sleep_data_cleaned %>%
+  mutate(
+    blue_light_filter_numeric = as.integer(blue_light_filter_on)
+  )
+unique(sleep_data_cleaned$blue_light_filter_on)
 
+str(sleep_data_cleaned$blue_light_filter_on)
+
+table(sleep_data_cleaned$blue_light_filter_on, useNA = "always")
 # Independent variables
 variables <- c(
   "ambient_noise_db",
   "caffeine_intake_mg",
   "physical_activity_min",
-  "screen_time_before_bed_min"
+  "screen_time_before_bed_min",
+  "blue_light_filter_numeric"
 )
 
 # Calculate correlations for both outcomes
-correlation_data <- data.frame(
-  variable = rep(
-    c(
-      "Ambient Noise",
-      "Caffeine Intake",
-      "Physical Activity",
-      "Screen Time"
+correlation_data <- sleep_data_cleaned %>%
+  summarise(
+    across(
+      all_of(variables),
+      list(
+        fatigue = ~ cor(
+          .x, next_day_fatigue_score,
+          use = "complete.obs"
+        ),
+        efficiency = ~ cor(
+          .x, sleep_efficiency_pct,
+          use = "complete.obs"
+        )
+      ),
+      .names = "{.col}__{.fn}"
+    )
+  ) %>%
+  pivot_longer(
+    everything(),
+    names_to = c("variable", "outcome"),
+    names_sep = "__",
+    values_to = "correlation"
+  ) %>%
+  mutate(
+    variable = recode(
+      variable,
+      ambient_noise_db = "Ambient Noise",
+      caffeine_intake_mg = "Caffeine Intake",
+      physical_activity_min = "Physical Activity",
+      screen_time_before_bed_min = "Screen Time",
+      blue_light_filter_numeric = "Blue Light Filter"
     ),
-    each = 2
-  ),
-  outcome = rep(
-    c("Next-Day Fatigue", "Sleep Efficiency"),
-    times = 4
-  ),
-  correlation = c(
-    cor(sleep_data_cleaned$ambient_noise_db,
-        sleep_data_cleaned$next_day_fatigue_score,
-        use = "complete.obs"),
-    cor(sleep_data_cleaned$ambient_noise_db,
-        sleep_data_cleaned$sleep_efficiency_pct,
-        use = "complete.obs"),
-    
-    cor(sleep_data_cleaned$caffeine_intake_mg,
-        sleep_data_cleaned$next_day_fatigue_score,
-        use = "complete.obs"),
-    cor(sleep_data_cleaned$caffeine_intake_mg,
-        sleep_data_cleaned$sleep_efficiency_pct,
-        use = "complete.obs"),
-    
-    cor(sleep_data_cleaned$physical_activity_min,
-        sleep_data_cleaned$next_day_fatigue_score,
-        use = "complete.obs"),
-    cor(sleep_data_cleaned$physical_activity_min,
-        sleep_data_cleaned$sleep_efficiency_pct,
-        use = "complete.obs"),
-    
-    cor(sleep_data_cleaned$screen_time_before_bed_min,
-        sleep_data_cleaned$next_day_fatigue_score,
-        use = "complete.obs"),
-    cor(sleep_data_cleaned$screen_time_before_bed_min,
-        sleep_data_cleaned$sleep_efficiency_pct,
-        use = "complete.obs")
+    outcome = recode(
+      outcome,
+      fatigue = "Next-Day Fatigue",
+      efficiency = "Sleep Efficiency"
+    )
   )
-)
 
 # Set display order
 correlation_data$variable <- factor(
@@ -68,10 +71,10 @@ correlation_data$variable <- factor(
     "Ambient Noise",
     "Caffeine Intake",
     "Physical Activity",
-    "Screen Time"
+    "Screen Time",
+    "Blue Light Filter"
   ))
 )
-
 # Create heatmap
 heatmap_graph <- ggplot(
   correlation_data,
@@ -89,7 +92,7 @@ heatmap_graph <- ggplot(
     fontface = "bold"
   ) +
   scale_fill_gradient2(
-    low = "pink",
+    low = "blue",
     mid = "white",
     high = "salmon",
     midpoint = 0,

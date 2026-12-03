@@ -1,3 +1,11 @@
-Outcome,Best_K,Validation_RMSE,Testing_RMSE
-Sleep Efficiency,75,4.096189267,4.145954627
-Next-Day Fatigue,70,0.845643686,0.8641863
+Outcome,Best_K,Validation_RMSE,Testing_RMSE,,
+Sleep Efficiency,75,4.096189267,4.145954627,,
+Next-Day Fatigue,70,0.845643686,0.8641863,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,
+,,,,,138
